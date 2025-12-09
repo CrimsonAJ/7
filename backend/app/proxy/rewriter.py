@@ -416,6 +416,8 @@ def rewrite_html(
     """
     Rewrite HTML content to transform URLs for mirror navigation.
     
+    Phase 7: Includes JS redirect and CSS url() rewriting
+    
     Rewrites these attributes:
     - <a href>
     - <form action>
@@ -426,6 +428,11 @@ def rewrite_html(
     - <source src> (for video/audio)
     - <video src>
     - <audio src>
+    
+    Phase 7 additions:
+    - Inline <script> tags: JS redirect patterns (window.location, location.href, etc.)
+    - <style> tags: CSS url() patterns
+    - style attributes: CSS url() patterns
     
     Args:
         html: The HTML content to rewrite
