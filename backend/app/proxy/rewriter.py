@@ -253,6 +253,158 @@ def rewrite_url(
         return f"{scheme}://{mirror_root}{encoded_path}"
 
 
+def rewrite_js_redirects(
+    js_content: str,
+    current_page_origin_url: str,
+    mirror_host: str,
+    mirror_root: str,
+    site_source_root: str,
+    effective_config: Dict,
+) -> str:
+    """
+    Rewrite JavaScript redirect patterns to use mirror URLs.
+    
+    Handles these patterns:
+    - window.location.href = "URL"
+    - location.href = "URL"
+    - location.replace("URL")
+    - location = "URL"
+    
+    Args:
+        js_content: The JavaScript content (inline script)
+        current_page_origin_url: The origin URL of the current page
+        mirror_host: The mirror host serving the request
+        mirror_root: The mirror root domain
+        site_source_root: The source root domain
+        effective_config: Effective configuration dict
+    
+    Returns:
+        Rewritten JavaScript content
+    """
+    if not js_content:
+        return js_content
+    
+    # Pattern 1: window.location.href = "URL" or window.location.href = 'URL'
+    pattern1 = r'window\.location\.href\s*=\s*["\']([^"\']+)["\']'
+    
+    # Pattern 2: location.href = "URL" or location.href = 'URL'
+    pattern2 = r'(?<!window\.)location\.href\s*=\s*["\']([^"\']+)["\']'
+    
+    # Pattern 3: location.replace("URL") or location.replace('URL')
+    pattern3 = r'location\.replace\s*\(\s*["\']([^"\']+)["\']\s*\)'
+    
+    # Pattern 4: location = "URL" or location = 'URL' (but not window.location)
+    pattern4 = r'(?<!window\.)location\s*=\s*["\']([^"\']+)["\']'
+    
+    def replace_url(match):
+        """Helper function to replace matched URL"""
+        original_url = match.group(1)
+        
+        # Rewrite the URL
+        rewritten_url = rewrite_url(
+            original_url,
+            current_page_origin_url,
+            mirror_host,
+            mirror_root,
+            site_source_root,
+            effective_config
+        )
+        
+        # Return the full match with rewritten URL, preserving quote style
+        full_match = match.group(0)
+        if '"' in full_match:
+            return full_match.replace(original_url, rewritten_url)
+        else:
+            return full_match.replace(original_url, rewritten_url)
+    
+    # Apply all patterns
+    js_content = re.sub(pattern1, replace_url, js_content)
+    js_content = re.sub(pattern2, replace_url, js_content)
+    js_content = re.sub(pattern3, replace_url, js_content)
+    js_content = re.sub(pattern4, replace_url, js_content)
+    
+    return js_content
+
+
+def rewrite_css_urls(
+    css_content: str,
+    current_page_origin_url: str,
+    mirror_host: str,
+    mirror_root: str,
+    site_source_root: str,
+    effective_config: Dict,
+) -> str:
+    """
+    Rewrite url() patterns in CSS content.
+    
+    Rules:
+    - If url() points to media (by extension), leave as origin
+    - If url() points to pages (no extension or HTML-like), map through proxy
+    
+    Args:
+        css_content: The CSS content
+        current_page_origin_url: The origin URL of the current page
+        mirror_host: The mirror host serving the request
+        mirror_root: The mirror root domain
+        site_source_root: The source root domain
+        effective_config: Effective configuration dict
+    
+    Returns:
+        Rewritten CSS content
+    """
+    if not css_content:
+        return css_content
+    
+    # Pattern to match url() in CSS
+    # Matches: url("..."), url('...'), url(...)
+    pattern = r'url\s*\(\s*["\']?([^"\')]+)["\']?\s*\)'
+    
+    def replace_css_url(match):
+        """Helper function to replace matched CSS URL"""
+        original_url = match.group(1).strip()
+        
+        # Skip data URLs and special URLs
+        if original_url.startswith('data:') or original_url.startswith('#'):
+            return match.group(0)
+        
+        # Make absolute
+        absolute_url = make_absolute_url(original_url, current_page_origin_url)
+        
+        # Check if it's a media URL
+        if is_media_url(absolute_url):
+            # For media, respect media_policy
+            media_policy = effective_config.get('media_policy', 'proxy')
+            if media_policy == 'bypass':
+                # Leave pointing to origin
+                return match.group(0)
+        
+        # Rewrite the URL
+        rewritten_url = rewrite_url(
+            original_url,
+            current_page_origin_url,
+            mirror_host,
+            mirror_root,
+            site_source_root,
+            effective_config
+        )
+        
+        # Return with proper CSS url() format
+        # Preserve quote style from original
+        full_match = match.group(0)
+        if '"' in full_match:
+            return f'url("{rewritten_url}")'
+        elif "'" in full_match:
+            return f"url('{rewritten_url}')"
+        else:
+            return f'url({rewritten_url})'
+    
+    # Apply pattern
+    css_content = re.sub(pattern, replace_css_url, css_content)
+    
+    return css_content
+
+
+
 def rewrite_html(
     html: str,
     mirror_host: str,
