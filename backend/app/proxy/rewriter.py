@@ -1,11 +1,13 @@
 """
-ProxiBase HTML Rewriter - Phase 5
+ProxiBase HTML Rewriter - Phase 7
 Rewrites HTML content to keep navigation within mirror domains
+Includes JS redirect handling and CSS url() rewriting
 """
 
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse, urljoin
 from typing import Dict, Set
+import re
 from app.models.site import Site
 
 
