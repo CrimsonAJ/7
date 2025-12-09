@@ -510,6 +510,55 @@ def rewrite_html(
     for tag in soup.find_all('base', href=True):
         tag['base'] = rewrite(tag['href'])
     
+    # Phase 7: JS and CSS URL rewriting
+    
+    # Rewrite inline JavaScript for redirect patterns
+    if effective_config.get('rewrite_js_redirects', False):
+        for script_tag in soup.find_all('script'):
+            # Only process inline scripts (no src attribute)
+            if not script_tag.get('src') and script_tag.string:
+                original_js = script_tag.string
+                rewritten_js = rewrite_js_redirects(
+                    original_js,
+                    current_page_origin_url,
+                    mirror_host,
+                    mirror_root,
+                    site_source_root,
+                    effective_config
+                )
+                if rewritten_js != original_js:
+                    script_tag.string = rewritten_js
+    
+    # Rewrite inline CSS <style> tags
+    for style_tag in soup.find_all('style'):
+        if style_tag.string:
+            original_css = style_tag.string
+            rewritten_css = rewrite_css_urls(
+                original_css,
+                current_page_origin_url,
+                mirror_host,
+                mirror_root,
+                site_source_root,
+                effective_config
+            )
+            if rewritten_css != original_css:
+                style_tag.string = rewritten_css
+    
+    # Rewrite inline style attributes
+    for tag in soup.find_all(style=True):
+        original_style = tag['style']
+        if 'url(' in original_style:
+            rewritten_style = rewrite_css_urls(
+                original_style,
+                current_page_origin_url,
+                mirror_host,
+                mirror_root,
+                site_source_root,
+                effective_config
+            )
+            if rewritten_style != original_style:
+                tag['style'] = rewritten_style
+    
     # Return the rewritten HTML
     # Use .decode() to get string, not .prettify() to preserve formatting
     return str(soup)
